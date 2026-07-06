@@ -1,20 +1,63 @@
-<!DOCTYPE html>
-<html>
-  <head>
-    <title>Waiting for Image</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <div class="container">
-      <h1>Waiting for Image</h1>
-      <p id="status">No image received yet. Waiting for another application...</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Image Receiver</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0b0f19;color:#e5e7eb;margin:0;padding:24px}
+  h1{margin:0 0 16px;font-size:20px}
+  .status{font-size:12px;color:#9ca3af;margin-bottom:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+  .card{background:#111827;border:1px solid #1f2937;border-radius:16px;overflow:hidden}
+  .card img{width:100%;display:block;background:#000}
+  .meta{padding:10px 12px;font-size:12px;color:#9ca3af}
+  .meta b{color:#e5e7eb;font-weight:600}
+</style>
+</head>
+<body>
+  <h1>📥 Image Receiver</h1>
+  <div class="status" id="status">Connecting…</div>
+  <div class="grid" id="grid"></div>
 
-      <div class="image-box">
-        <img id="preview" alt="Received image preview" />
-        <div id="placeholder">Image will appear here</div>
-      </div>
-    </div>
+<script>
+const SUPABASE_URL = "https://gjijdgmwqjnywzwwoblb.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdqaWpkZ213cWpueXd6d3dvYmxiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMzMTI2NTksImV4cCI6MjA5ODg4ODY1OX0.JeGyjaFC85H4PwDpOQoSVZdSi1YtNafb0HLH_cx_G7o";
 
-    <script src="script.js"></script>
-  </body>
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const grid = document.getElementById("grid");
+const statusEl = document.getElementById("status");
+
+function render(row, prepend = false) {
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <img src="${row.image_data}" alt="${row.name}" />
+    <div class="meta">
+      <div><b>${row.name}</b></div>
+      <div>${row.width}×${row.height} · ${(row.size_bytes/1024).toFixed(0)} KB</div>
+      <div>${new Date(row.created_at).toLocaleString()}</div>
+    </div>`;
+  if (prepend) grid.prepend(card); else grid.append(card);
+}
+
+async function loadInitial() {
+  const { data, error } = await sb
+    .from("captures").select("*")
+    .order("created_at", { ascending: false }).limit(50);
+  if (error) { statusEl.textContent = "Error: " + error.message; return; }
+  data.forEach(r => render(r));
+  statusEl.textContent = `Listening for new images… (${data.length} loaded)`;
+}
+
+sb.channel("captures-live")
+  .on("postgres_changes",
+      { event: "INSERT", schema: "public", table: "captures" },
+      payload => render(payload.new, true))
+  .subscribe();
+
+loadInitial();
+</script>
+</body>
 </html>
